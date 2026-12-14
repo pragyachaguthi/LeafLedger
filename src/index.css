@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+
+@import "tailwindcss";
+
+/* Global styles */
+* {
+  /* margin: 0;
+  padding: 0; */
+  box-sizing: border-box;
+}
+
+body {
+  background-color: #F7FAF8;
+  color: #181C1C;
+  font-family: Arial, sans-serif;
+}
+
+/* Reusable colors */
+:root {
+  --primary: #003B1B;
+  --secondary: #006A61;
+  --background: #F7FAF8;
+  --surface: #FFFFFF;
+  --border: #C0C9BE;
+  --text: #181C1C;
+  --muted: #404941;
+}
+@theme {
+  --color-primary: var(--primary);
+  --color-secondary: var(--secondary);
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+}
+
+/* Reusable buttons */
+.btn-primary {
+  background-color: var(--primary);
+  color: white;
+  padding: 12px 20px;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.btn-primary:hover {
+  background-color: #14532D;
+}
+
+.btn-secondary {
+  background-color: white;
+  color: var(--text);
+  padding: 12px 20px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.btn-secondary:hover {
+  background-color: #F1F4F2;
+}
+
+/* Reusable cards */
+.card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 24px;
+}
+
+/* Reusable section */
+.section {
+  padding: 48px 32px;
+}
