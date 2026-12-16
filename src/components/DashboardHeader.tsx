@@ -1,6 +1,10 @@
 
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
+import { signOut } from "firebase/auth";
+import { auth } from "../services/firebase";
+
+
 
 interface DashboardHeaderProps {
   title: string
@@ -15,6 +19,10 @@ export default function DashboardHeader({
   const [currentDate, setCurrentDate] = useState(
     new Date(2026, 11, 1)
   )
+
+  const handleLogout = async () => {
+    await signOut(auth);
+  };
 
   const previousMonth = () => {
     setCurrentDate(new Date(
@@ -75,6 +83,10 @@ export default function DashboardHeader({
         <button className="flex items-center gap-2 border border-[#C0C9BE] bg-white rounded-lg px-3 py-2 text-sm hover:bg-[#F1F4F2] transition-colors">
           <Download size={16} />
           Export CSV
+        </button>
+
+        <button onClick={handleLogout}>
+          Test Logout
         </button>
 
       </div>
