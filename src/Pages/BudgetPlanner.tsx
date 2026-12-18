@@ -1,13 +1,9 @@
-
 import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import Sidebar from "../components/sidebar";
+
 import DashboardHeader from "../components/DashboardHeader";
-import {
-  Plus,
-  Trash2,
-  Wallet,
-  X,
-} from "lucide-react";
+import { Plus, Trash2, Wallet, X } from "lucide-react";
 
 import {
   addBudget,
@@ -15,11 +11,14 @@ import {
   updateBudget,
   listenToBudgets,
   listenToTransactions,
+  addCustomCategory,
+  listenToCustomCategories,
 } from "../services/firestore";
 
 import type {
   BudgetWithId,
   TransactionWithId,
+  CustomCategoryWithId,
 } from "../services/firestore";
 
 const categories = [
@@ -40,9 +39,7 @@ const formatCurrency = (amount: number) =>
   })}`;
 
 export default function BudgetPlanner() {
-  const [selectedMonth, setSelectedMonth] = useState(
-    new Date(2026, 11, 1)
-  );
+  const [selectedMonth, setSelectedMonth] = useState(new Date(2026, 11, 1));
 
   const [budgets, setBudgets] = useState<BudgetWithId[]>([]);
   const [transactions, setTransactions] = useState<TransactionWithId[]>([]);
@@ -66,6 +63,15 @@ export default function BudgetPlanner() {
     year: "numeric",
   });
 
+  const [customCategories, setCustomCategories] = useState<
+    CustomCategoryWithId[]
+  >([]);
+
+  const [showCustomCategoryInput, setShowCustomCategoryInput] = useState(false);
+
+  const [customCategoryName, setCustomCategoryName] = useState("");
+  const [savingCategory, setSavingCategory] = useState(false);
+
   // Listen to budgets and transactions
   useEffect(() => {
     setLoading(true);
@@ -85,7 +91,7 @@ export default function BudgetPlanner() {
           console.error("Budget loading error:", err);
           setError("Could not load budgets.");
           setLoading(false);
-        }
+        },
       );
 
       unsubscribeTransactions = listenToTransactions(
@@ -96,7 +102,7 @@ export default function BudgetPlanner() {
           console.error("Transaction loading error:", err);
           setError("Could not load transactions.");
           setLoading(false);
-        }
+        },
       );
     } catch (err) {
       console.error("Could not start listeners:", err);
@@ -124,11 +130,9 @@ export default function BudgetPlanner() {
     .filter((item) => item.type === "income")
     .reduce((total, item) => total + item.amount, 0);
 
-
-
   const totalAllocated = budgets.reduce(
     (total, budget) => total + budget.limit,
-    0
+    0,
   );
 
   const unallocated = monthlyIncome - totalAllocated;
@@ -138,8 +142,64 @@ export default function BudgetPlanner() {
       ? Math.min((totalAllocated / monthlyIncome) * 100, 100)
       : 0;
 
+  //handle custom category
+  
+const handleAddCustomCategory = async () => {
+  setFormError("");
+
+  const trimmedName = customCategoryName.trim();
+
+  if (!trimmedName) {
+    setFormError("Please enter a category name.");
+    return;
+  }
+
+  const allCategories = [
+    ...categories,
+    ...customCategories.map((item) => item.name),
+  ];
+
+  const alreadyExists = allCategories.some(
+    (item) => item.toLowerCase() === trimmedName.toLowerCase()
+  );
+
+  if (alreadyExists) {
+    setFormError("This category already exists.");
+    return;
+  }
+
+  setSavingCategory(true);
+
+  try {
+    const newCategoryId = await addCustomCategory(trimmedName);
+
+    // Immediately update local categories
+    setCustomCategories((previous) => [
+      ...previous,
+      {
+        id: newCategoryId,
+        name: trimmedName,
+      },
+    ]);
+
+    setCategory(trimmedName);
+    setCustomCategoryName("");
+    setShowCustomCategoryInput(false);
+    setFormError("");
+  } catch (err) {
+    console.error("Could not add custom category:", err);
+
+    setFormError(
+      err instanceof Error ? err.message : "Could not save category."
+    );
+  } finally {
+    setSavingCategory(false);
+  }
+};
+
+
   // Add a new category budget
-  const handleAddBudget = async (e: React.FormEvent<HTMLFormElement>) => {
+  const handleAddBudget = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setFormError("");
 
@@ -156,7 +216,7 @@ export default function BudgetPlanner() {
     }
 
     const alreadyExists = budgets.some(
-      (budget) => budget.category === category
+      (budget) => budget.category === category,
     );
 
     if (alreadyExists) {
@@ -216,8 +276,7 @@ export default function BudgetPlanner() {
         const spent = monthlyTransactions
           .filter(
             (item) =>
-              item.type === "expense" &&
-              item.category === budget.category
+              item.type === "expense" && item.category === budget.category,
           )
           .reduce((total, item) => total + item.amount, 0);
 
@@ -232,7 +291,7 @@ export default function BudgetPlanner() {
 
     const csv = rows
       .map((row) =>
-        row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(",")
+        row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(","),
       )
       .join("\n");
 
@@ -249,6 +308,30 @@ export default function BudgetPlanner() {
 
     URL.revokeObjectURL(url);
   };
+
+  //real-time category listener
+  useEffect(() => {
+    let unsubscribe: (() => void) | undefined;
+
+    try {
+      unsubscribe = listenToCustomCategories(
+        (data) => {
+          setCustomCategories(data);
+        },
+        (err) => {
+          console.error("Category loading error:", err);
+          setError("Could not load custom categories.");
+        },
+      );
+    } catch (err) {
+      console.error("Could not start category listener:", err);
+      setError("Please log in to load categories.");
+    }
+
+    return () => {
+      unsubscribe?.();
+    };
+  }, []);
 
   return (
     <div className="flex min-h-screen bg-[#F7FAF8]">
@@ -289,27 +372,21 @@ export default function BudgetPlanner() {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-6">
             <div className="bg-[#F1F4F2] rounded-xl p-4">
-              <p className="text-xs text-[#717970]">
-                Expected monthly income
-              </p>
+              <p className="text-xs text-[#717970]">Expected monthly income</p>
               <p className="text-xl font-semibold text-[#181C1C] mt-2">
                 {formatCurrency(monthlyIncome)}
               </p>
             </div>
 
             <div className="bg-[#F1F4F2] rounded-xl p-4">
-              <p className="text-xs text-[#717970]">
-                Allocated to categories
-              </p>
+              <p className="text-xs text-[#717970]">Allocated to categories</p>
               <p className="text-xl font-semibold text-[#181C1C] mt-2">
                 {formatCurrency(totalAllocated)}
               </p>
             </div>
 
             <div className="bg-[#F1F4F2] rounded-xl p-4">
-              <p className="text-xs text-[#717970]">
-                Unallocated for savings
-              </p>
+              <p className="text-xs text-[#717970]">Unallocated for savings</p>
               <p
                 className={`text-xl font-semibold mt-2 ${
                   unallocated < 0 ? "text-red-600" : "text-[#006A61]"
@@ -361,9 +438,7 @@ export default function BudgetPlanner() {
               Loading budgets...
             </p>
           ) : error ? (
-            <p className="text-sm text-red-600 text-center py-12">
-              {error}
-            </p>
+            <p className="text-sm text-red-600 text-center py-12">{error}</p>
           ) : budgets.length === 0 ? (
             <div className="bg-white border border-[#C0C9BE] rounded-2xl min-h-72 flex flex-col items-center justify-center text-center p-6">
               <div className="bg-[#E8F3EF] rounded-full p-3 mb-4">
@@ -375,8 +450,8 @@ export default function BudgetPlanner() {
               </h3>
 
               <p className="text-xs text-[#717970] mt-2 max-w-sm">
-                Create monthly spending envelopes like Groceries, Housing,
-                or Dining to track how much you plan to spend.
+                Create monthly spending envelopes like Groceries, Housing, or
+                Dining to track how much you plan to spend.
               </p>
 
               <button
@@ -396,7 +471,7 @@ export default function BudgetPlanner() {
                   .filter(
                     (item) =>
                       item.type === "expense" &&
-                      item.category === budget.category
+                      item.category === budget.category,
                   )
                   .reduce((total, item) => total + item.amount, 0);
 
@@ -411,7 +486,7 @@ export default function BudgetPlanner() {
                   .filter(
                     (item) =>
                       item.type === "expense" &&
-                      item.category === budget.category
+                      item.category === budget.category,
                   )
                   .slice(0, 3);
 
@@ -534,22 +609,62 @@ export default function BudgetPlanner() {
 
                 <select
                   value={category}
-                  onChange={(e) => setCategory(e.target.value)}
+                  onChange={(e) => {
+                    const value = e.target.value;
+
+                    if (value === "__add_custom__") {
+                      setShowCustomCategoryInput(true);
+                      setCategory("");
+                      setFormError("");
+                    } else {
+                      setCategory(value);
+                      setShowCustomCategoryInput(false);
+                    }
+                  }}
                   className="w-full border border-[#C0C9BE] rounded-lg px-3 py-2.5 text-sm outline-none focus:border-[#006A61]"
                 >
                   <option value="">Select a category</option>
 
-                  {categories
+                  {[...categories, ...customCategories.map((item) => item.name)]
+                    .filter(
+                      (item, index, array) =>
+                        array.findIndex(
+                          (value) => value.toLowerCase() === item.toLowerCase(),
+                        ) === index,
+                    )
                     .filter(
                       (item) =>
-                        !budgets.some((budget) => budget.category === item)
+                        !budgets.some((budget) => budget.category === item),
                     )
                     .map((item) => (
                       <option key={item} value={item}>
                         {item}
                       </option>
                     ))}
+
+                  <option value="__add_custom__">+ Add custom category</option>
                 </select>
+
+                {showCustomCategoryInput && (
+                  <div className="mt-3 space-y-2">
+                    <input
+                      type="text"
+                      value={customCategoryName}
+                      onChange={(e) => setCustomCategoryName(e.target.value)}
+                      placeholder="Enter custom category name"
+                      className="w-full border border-[#C0C9BE] rounded-lg px-3 py-2.5 text-sm outline-none focus:border-[#006A61]"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={handleAddCustomCategory}
+                      disabled={savingCategory}
+                      className="w-full bg-[#006A61] hover:bg-[#003B1B] disabled:opacity-50 text-white rounded-lg py-2.5 text-sm font-medium transition-colors"
+                    >
+                      {savingCategory ? "Saving..." : "Save category"}
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div>
@@ -568,9 +683,7 @@ export default function BudgetPlanner() {
                 />
               </div>
 
-              {formError && (
-                <p className="text-xs text-red-600">{formError}</p>
-              )}
+              {formError && <p className="text-xs text-red-600">{formError}</p>}
 
               <div className="flex justify-end gap-3 pt-2">
                 <button

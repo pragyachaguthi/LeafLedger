@@ -1,8 +1,14 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { X } from "lucide-react";
-import { addTransaction } from "../services/firestore";
+
+import {
+  addTransaction,
+  listenToCustomCategories,
+} from "../services/firestore";
+
+import type { CustomCategoryWithId } from "../services/firestore";
 
 interface AddTransactionModalProps {
   isOpen: boolean;
@@ -45,12 +51,61 @@ export default function AddTransactionModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
+  // Custom categories state
+  const [customCategories, setCustomCategories] = useState<
+    CustomCategoryWithId[]
+  >([]);
+
+  // Listen to Firestore custom categories
+  useEffect(() => {
+    if (!isOpen) return;
+
+    let unsubscribe: (() => void) | undefined;
+
+    try {
+      unsubscribe = listenToCustomCategories(
+        (data) => {
+          setCustomCategories(data);
+        },
+        (err) => {
+          console.error("Could not load custom categories:", err);
+        }
+      );
+    } catch (err) {
+      console.error("Could not start category listener:", err);
+    }
+
+    return () => {
+      unsubscribe?.();
+    };
+  }, [isOpen]);
+
+  // Available categories based on transaction type
+  const availableCategories =
+    type === "expense"
+      ? [
+          ...expenseCategories,
+          ...customCategories.map((item) => item.name),
+        ].filter(
+          (item, index, array) =>
+            array.findIndex(
+              (value) => value.toLowerCase() === item.toLowerCase()
+            ) === index
+        )
+      : incomeCategories;
+
+  // Save transaction
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError("");
 
     if (Number(amount) <= 0) {
       setError("Please enter an amount greater than zero.");
+      return;
+    }
+
+    if (!category) {
+      setError("Please select a category.");
       return;
     }
 
@@ -70,6 +125,7 @@ export default function AddTransactionModal({
       setCategory("");
       setType("expense");
       setDate(new Date().toISOString().split("T")[0]);
+
       onClose();
     } catch (err) {
       console.error("Error saving transaction:", err);
@@ -79,11 +135,13 @@ export default function AddTransactionModal({
     }
   };
 
+  // All hooks are above this conditional return
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl w-full max-w-md p-6 shadow-xl">
+
         <div className="flex items-center justify-between mb-5">
           <h2 className="text-lg font-semibold text-[#181C1C]">
             Add transaction
@@ -99,6 +157,8 @@ export default function AddTransactionModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+
+          {/* Transaction type */}
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -131,10 +191,12 @@ export default function AddTransactionModal({
             </button>
           </div>
 
+          {/* Amount */}
           <div>
             <label className="block text-sm font-medium text-[#181C1C] mb-1.5">
               Amount
             </label>
+
             <input
               type="number"
               min="0.01"
@@ -147,10 +209,12 @@ export default function AddTransactionModal({
             />
           </div>
 
+          {/* Merchant */}
           <div>
             <label className="block text-sm font-medium text-[#181C1C] mb-1.5">
               Merchant or source
             </label>
+
             <input
               type="text"
               required
@@ -161,10 +225,12 @@ export default function AddTransactionModal({
             />
           </div>
 
+          {/* Category */}
           <div>
             <label className="block text-sm font-medium text-[#181C1C] mb-1.5">
               Category
             </label>
+
             <select
               required
               value={category}
@@ -173,10 +239,7 @@ export default function AddTransactionModal({
             >
               <option value="">Select a category</option>
 
-              {(type === "expense"
-                ? expenseCategories
-                : incomeCategories
-              ).map((item) => (
+              {availableCategories.map((item) => (
                 <option key={item} value={item}>
                   {item}
                 </option>
@@ -184,10 +247,12 @@ export default function AddTransactionModal({
             </select>
           </div>
 
+          {/* Date */}
           <div>
             <label className="block text-sm font-medium text-[#181C1C] mb-1.5">
               Date
             </label>
+
             <input
               type="date"
               required
@@ -197,10 +262,12 @@ export default function AddTransactionModal({
             />
           </div>
 
+          {/* Error */}
           {error && (
             <p className="text-sm text-red-600">{error}</p>
           )}
 
+          {/* Submit */}
           <button
             type="submit"
             disabled={saving}
@@ -212,6 +279,7 @@ export default function AddTransactionModal({
                 ? "Log expense"
                 : "Log income"}
           </button>
+
         </form>
       </div>
     </div>

@@ -38,6 +38,15 @@ export interface Budget {
 export type BudgetWithId = Budget & { id: string };
 
 
+export interface CustomCategory {
+  name: string;
+}
+
+export type CustomCategoryWithId = CustomCategory & {
+  id: string;
+};
+
+
 
 // Add transaction
 export const addTransaction = async (
@@ -287,5 +296,86 @@ export const updateBudget = async (
   });
 };
 
+
+// Add a custom category
+export const addCustomCategory = async (
+  name: string
+): Promise<string> => {
+  const user = auth.currentUser;
+
+  if (!user) {
+    throw new Error("Please log in first.");
+  }
+
+  const trimmedName = name.trim();
+
+  if (!trimmedName) {
+    throw new Error("Category name cannot be empty.");
+  }
+
+  const categoriesRef = collection(
+    db,
+    "users",
+    user.uid,
+    "categories"
+  );
+
+  // Check for an existing category (case-insensitive)
+  const snapshot = await getDocs(categoriesRef);
+
+  const alreadyExists = snapshot.docs.some(
+    (document) =>
+      document.data().name?.toLowerCase() ===
+      trimmedName.toLowerCase()
+  );
+
+  if (alreadyExists) {
+    throw new Error("This category already exists.");
+  }
+
+  const docRef = await addDoc(categoriesRef, {
+    name: trimmedName,
+    createdAt: serverTimestamp(),
+  });
+
+  return docRef.id;
+};
+
+// Listen for custom category updates
+export const listenToCustomCategories = (
+  callback: (categories: CustomCategoryWithId[]) => void,
+  onError?: (error: Error) => void
+) => {
+  const user = auth.currentUser;
+
+  if (!user) {
+    throw new Error("Please log in first.");
+  }
+
+  const categoriesRef = collection(
+    db,
+    "users",
+    user.uid,
+    "categories"
+  );
+
+  return onSnapshot(
+    categoriesRef,
+    (snapshot) => {
+      const categories = snapshot.docs
+        .map((document) => ({
+          id: document.id,
+          ...document.data(),
+        })) as CustomCategoryWithId[];
+
+      categories.sort((a, b) =>
+        a.name.localeCompare(b.name)
+      );
+
+      callback(categories);
+    },
+    onError
+  );
+};
 
 
