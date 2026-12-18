@@ -1,53 +1,49 @@
 
-import { useState } from 'react'
-import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
-import { signOut } from "firebase/auth";
-import { auth } from "../services/firebase";
-
-
+import { useState } from "react";
+import { ChevronLeft, ChevronRight, Download } from "lucide-react";
 
 interface DashboardHeaderProps {
-  title: string
-  subtitle: string
+  title: string;
+  subtitle: string;
+  selectedMonth?: Date;
+  onMonthChange?: (date: Date) => void;
+  onExport?: () => void;
 }
 
 export default function DashboardHeader({
   title,
-  subtitle
+  subtitle,
+  selectedMonth,
+  onMonthChange,
+  onExport,
 }: DashboardHeaderProps) {
-
-  const [currentDate, setCurrentDate] = useState(
+  const [internalDate, setInternalDate] = useState(
     new Date(2026, 11, 1)
-  )
+  );
 
-  const handleLogout = async () => {
-    await signOut(auth);
+  const currentDate = selectedMonth ?? internalDate;
+
+  const changeMonth = (amount: number) => {
+    const nextDate = new Date(
+      currentDate.getFullYear(),
+      currentDate.getMonth() + amount,
+      1
+    );
+
+    if (onMonthChange) {
+      onMonthChange(nextDate);
+    } else {
+      setInternalDate(nextDate);
+    }
   };
 
-  const previousMonth = () => {
-    setCurrentDate(new Date(
-      currentDate.getFullYear(),
-      currentDate.getMonth() - 1,
-      1
-    ))
-  }
-
-  const nextMonth = () => {
-    setCurrentDate(new Date(
-      currentDate.getFullYear(),
-      currentDate.getMonth() + 1,
-      1
-    ))
-  }
-
-  const monthName = currentDate.toLocaleDateString('en-US', {
-    month: 'short',
-    year: 'numeric'
-  })
+  const monthName = currentDate.toLocaleDateString("en-US", {
+    month: "short",
+    year: "numeric",
+  });
 
   return (
-    <div className="flex items-center justify-between mb-6">
-
+    <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
       {/* Page title */}
       <div>
         <h1 className="text-2xl font-semibold text-[#181C1C]">
@@ -61,11 +57,13 @@ export default function DashboardHeader({
 
       {/* Actions */}
       <div className="flex items-center gap-3">
-
         {/* Month selector */}
         <div className="flex items-center gap-2 bg-white border border-[#C0C9BE] rounded-lg px-3 py-2">
-
-          <button onClick={previousMonth}>
+          <button
+            type="button"
+            onClick={() => changeMonth(-1)}
+            aria-label="Previous month"
+          >
             <ChevronLeft size={17} />
           </button>
 
@@ -73,24 +71,25 @@ export default function DashboardHeader({
             {monthName}
           </span>
 
-          <button onClick={nextMonth}>
+          <button
+            type="button"
+            onClick={() => changeMonth(1)}
+            aria-label="Next month"
+          >
             <ChevronRight size={17} />
           </button>
-
         </div>
 
         {/* Export button */}
-        <button className="flex items-center gap-2 border border-[#C0C9BE] bg-white rounded-lg px-3 py-2 text-sm hover:bg-[#F1F4F2] transition-colors">
+        <button
+          type="button"
+          onClick={onExport}
+          className="flex items-center gap-2 border border-[#C0C9BE] bg-white rounded-lg px-3 py-2 text-sm hover:bg-[#F1F4F2] transition-colors"
+        >
           <Download size={16} />
           Export CSV
         </button>
-
-        <button onClick={handleLogout}>
-          Test Logout
-        </button>
-
       </div>
-
     </div>
-  )
+  );
 }

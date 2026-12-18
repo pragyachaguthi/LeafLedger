@@ -26,7 +26,7 @@ function App() {
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/transactions" element={<Transactions />} />
-          <Route path="/budgets" element={<BudgetPlanner />} />
+          <Route path="/budget-planner" element={<BudgetPlanner />} />
           <Route path="/cashflow" element={<Cashflow />} />
           <Route path="/recurring-bills" element={<RecurringBills />} />
         </Route>
